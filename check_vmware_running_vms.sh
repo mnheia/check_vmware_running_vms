@@ -1,43 +1,48 @@
-#! /bin/bash
+#!/bin/bash
 
+# check_vmware_running_vms is a Nagios plugin to check number of running VMs on VMware ESXi
 #
-# Simple script to count number of running VMs in ESXi environment and compare with what you think should be running
-# count number of running VMs v1.1
+# Copyright (c) 2019, Mnheia <mnheia@gmail.com>
 #
+# This module is free software; you can redistribute it and/or modify it
+# under the terms of GNU general public license (gpl) version 3.
+# See the LICENSE file for details.
 
-# Exit codes
 STATE_OK=0
 STATE_WARNING=1
 STATE_CRITICAL=2
 STATE_UNKNOWN=3
 
-# Get desired number of VMs
-desired_vms=$3
-#echo $desired_vms
+monitoring_user="${1:-}"
+host="${2:-}"
+desired_vms="${3:-}"
 
-# Create temp file for data storage
-tmp_file=$(mktemp -u)
+if [ -z "$monitoring_user" ] || [ -z "$host" ] || ! [[ "$desired_vms" =~ ^[0-9]+$ ]]; then
+        echo "UNKNOWN: Usage: $(basename "$0") <user> <host> <desired_running_vms>"
+        exit $STATE_UNKNOWN
+fi
 
-# Connect to remote host and save data in tmp_file - temp file for data storage
-ssh $1@$2 'esxcli vm process list' | grep "Display Name:" | sed 's/.*Display Name://g' > ${tmp_file}
+if ! command -v ssh >/dev/null 2>&1; then
+        echo "UNKNOWN: ssh is not installed."
+        exit $STATE_UNKNOWN
+fi
 
-# Count number of VMs in tmp_file
-count_vms=$(wc -l ${tmp_file} | awk '{print $1}')
-#echo $count_vms
+if ! vm_output=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$monitoring_user@$host" 'esxcli vm process list' 2>&1); then
+        echo "UNKNOWN: Unable to query ESXi host: $vm_output"
+        exit $STATE_UNKNOWN
+fi
 
-# Display running VMs in tmp_file
-display_vms=$(cat ${tmp_file} | tr '\n' ' ')
+display_vms=$(printf '%s\n' "$vm_output" | sed -n 's/^[[:space:]]*Display Name:[[:space:]]*//p')
+count_vms=$(printf '%s\n' "$display_vms" | sed '/^[[:space:]]*$/d' | wc -l)
+display_vms=$(printf '%s\n' "$display_vms" | paste -sd ' ' -)
 
-if [[ $count_vms -lt $desired_vms || $count_vms == 0  ]]; then
+if (( count_vms < desired_vms || count_vms == 0 )); then
         echo "CRITICAL: Number of running VMs is $count_vms - less than desired. Running VMs: $display_vms |vms=$count_vms"
-        rm -f ${tmp_file}
         exit $STATE_CRITICAL
-elif [[ $count_vms -gt $desired_vms ]]; then
-        echo "WARNING: Number of running VMs is $count_vms more than desired. Running VMs: $display_vms |vms=$count_vms"
-        rm -f ${tmp_file}
+elif (( count_vms > desired_vms )); then
+        echo "WARNING: Number of running VMs is $count_vms - more than desired. Running VMs: $display_vms |vms=$count_vms"
         exit $STATE_WARNING
 else
-        echo "INFO: Number of running VMs is $count_vms - exactly as desired. Running VMs: $display_vms |vms=$count_vms"
-        rm -f ${tmp_file}
+        echo "OK: Number of running VMs is $count_vms - exactly as desired. Running VMs: $display_vms |vms=$count_vms"
         exit $STATE_OK
 fi
