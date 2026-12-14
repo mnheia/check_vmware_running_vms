@@ -1,4 +1,4 @@
-Copyright (c) 2019, Mnheia <mnheia@gmail.com>
+Copyright (c) 2019 Mnheia
 
 Contributors: Danilo Godec
 

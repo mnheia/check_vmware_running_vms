@@ -2,7 +2,7 @@
 
 # check_vmware_running_vms is a Nagios plugin to check number of running VMs on VMware ESXi
 #
-# Copyright (c) 2019, Mnheia <mnheia@gmail.com>
+# Copyright (c) 2019 Mnheia
 #
 # This module is free software; you can redistribute it and/or modify it
 # under the terms of GNU general public license (gpl) version 3.
